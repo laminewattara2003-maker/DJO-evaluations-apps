@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>SmartCompo — Composition Intelligente</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#eef1f5" />
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="app-bar">
+    <div class="brand">
+      <span class="logo">🧠</span>
+      <h1>SmartCompo</h1>
+    </div>
+    <span class="badge ghost" id="status-badge">Accueil</span>
+  </header>
+
+  <main class="screen">
+    <div class="sync-banner" id="sync-banner">Synchronisation…</div>
+
+    <section class="card" id="active-card">
+      <div class="section-title"><span class="icon">📘</span><h2>Composition disponible</h2></div>
+      <div id="active-content" class="empty-state">Aucune composition disponible pour le moment.</div>
+    </section>
+
+    <div class="section-title"><span class="icon">🔑</span><h2>Accéder à un espace</h2></div>
+
+    <div class="card">
+      <label class="field-label">Code d'accès (étudiant ou éditeur)</label>
+      <input class="code-input" id="access-code" maxlength="12" placeholder="••••••" autocomplete="off" />
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-enter">Entrer →</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px;">
+        Le code étudiant donne uniquement accès au mode Étudiant, le code éditeur uniquement au mode Éditeur (voir cahier des charges §3).
+      </p>
+    </div>
+
+    <div class="card" style="text-align:center;">
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">Concepteur ?</p>
+      <button class="btn btn-outline" id="btn-secret" style="background:transparent;color:var(--text);border:1.5px dashed var(--panel-border);">🔒 Mot secret</button>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+  <script>
+    const syncBanner = document.getElementById("sync-banner");
+    const activeContent = document.getElementById("active-content");
+    let currentState = null;
+
+    async function refresh() {
+      currentState = await fetchState();
+      renderSyncBanner(syncBanner, currentState);
+      const active = (currentState.compositions || []).find(c => c.status === "active");
+      if (active) {
+        activeContent.classList.remove("empty-state");
+        activeContent.innerHTML = `
+          <h3 style="margin:0 0 6px;font-size:16px;">${active.title}</h3>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">${active.description || ""}</p>
+          <p style="font-size:13px;">⏱ ${Math.round(active.duration / 60)} min · ${active.questions.length} questions</p>
+        `;
+      } else {
+        activeContent.className = "empty-state";
+        activeContent.textContent = "Aucune composition disponible pour le moment.";
+      }
+    }
+    refresh();
+    window.addEventListener("focus", refresh); // re-sync à chaque retour au premier plan (section 9bis)
+
+    document.getElementById("btn-enter").addEventListener("click", () => {
+      const code = document.getElementById("access-code").value.trim();
+      if (!code) return;
+      if (currentState && code === currentState.editorCode) {
+        Store.set("editor_code_verified", code);
+        window.location.href = "editor.html";
+      } else if (currentState && code === currentState.studentCode) {
+        Store.set("student_code_verified", code);
+        window.location.href = "student.html";
+      } else {
+        alert("Code invalide. Vérifiez le code communiqué par votre éditeur.");
+      }
+    });
+
+    document.getElementById("btn-secret").addEventListener("click", () => {
+      const word = prompt("Mot secret :");
+      // NOTE SÉCURITÉ : en démo, comparaison locale uniquement.
+      // En production, cette vérification doit être faite par Apps Script (voir backend/Code.gs),
+      // qui renvoie alors studentCode/editorCode du jour — jamais stocker le mot en clair ici.
+      postAction("reveal_codes", { word }).then(res => {
+        if (res && res.studentCode) {
+          alert(`Code étudiant : ${res.studentCode}\nCode éditeur : ${res.editorCode}`);
+        } else if (isDemoMode()) {
+          alert(`(Démo) Code étudiant : ${currentState.studentCode}\nCode éditeur : ${currentState.editorCode}`);
+        } else {
+          alert("Mot secret incorrect.");
+        }
+      }).catch(() => alert("Impossible de vérifier le mot secret hors-ligne."));
+    });
+  </script>
+</body>
+</html>
